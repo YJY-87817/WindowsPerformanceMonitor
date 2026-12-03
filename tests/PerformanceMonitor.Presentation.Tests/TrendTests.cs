@@ -409,6 +409,25 @@ public class TrendTests
         Assert.Null(page.Cards.Single(c => c.Title == UiText.ModuleTitle(ModuleNames.Disk)).Spark);
     }
 
+    [Theory]
+    [InlineData(MonitorStatus.OK, true)]
+    [InlineData(MonitorStatus.WarmingUp, true)]
+    [InlineData(MonitorStatus.Error, false)]
+    [InlineData(MonitorStatus.Unavailable, false)]
+    [InlineData(MonitorStatus.Disabled, false)]
+    public void OverviewHidesSparkWhenModuleIsNotWorking(MonitorStatus status, bool shown)
+    {
+        // 過去 5 分鐘有 CPU 資料，但本次 CPU 狀態不是正常／暖機時不顯示舊走勢
+        var history = new TrendHistory();
+        history.Add(At(0, new CpuResult(MonitorStatus.OK, 25)));
+        var page = new OverviewViewModel(history, new AppSettings());
+
+        page.Refresh(new RefreshData(At(0, new CpuResult(status, status == MonitorStatus.OK ? 25 : null)), new Core.Models.Alerts.AlertView(true, [], [])));
+
+        Assert.Equal(shown, page.Cards.Single(c => c.Title == UiText.ModuleTitle(ModuleNames.Cpu)).Spark is not null);
+        Assert.Equal(shown, OverviewViewModel.ShowsSpark(status));
+    }
+
     [Fact]
     public void TrendPageBuildsFiveCharts()
     {

@@ -43,7 +43,7 @@ public static class AlertConditionEvaluator
             foreach (DiskItem disk in disks.Disks)
             {
                 checks.Add(new AlertCheck(
-                    $"Disk {disk.Drive}",
+                    DiskTarget(disk.Drive),
                     DiskCondition(disk, thresholds),
                     Invariant($"{Format(disk.FreePercent, "0.0")}% / {Format(disk.FreeGB, "0.00")} GB free"),
                     threshold));
@@ -52,6 +52,9 @@ public static class AlertConditionEvaluator
 
         return checks;
     }
+
+    /// <summary>磁碟告警對象名稱，例如 <c>Disk C:</c>。</summary>
+    public static string DiskTarget(string drive) => $"Disk {drive}";
 
     /// <summary>
     /// 磁碟條件：any 為任一已設定條件達低空間門檻即觸發、所有條件達恢復值才恢復；

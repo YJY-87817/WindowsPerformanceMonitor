@@ -17,10 +17,19 @@ public sealed record DiskCapacityRow(string Drive, string Label, string Total, s
     /// <summary>已使用比例（0～1，橫條長度）；無法取得時為 null（不畫橫條）。</summary>
     public double? UsedRatio { get; init; }
 
-    /// <summary>告警門檻刻線位置（0～1）：已使用比例達此值即可用空間低於門檻（只看可用百分比）。</summary>
+    /// <summary>告警門檻刻線位置（0～1）：已使用比例達此值即可用空間低於百分比門檻。</summary>
     public double MarkerRatio { get; init; }
 
-    /// <summary>目前是否已達告警條件（與告警判斷同一套規則，含 GB 條件）；橫條改為紅色。</summary>
+    /// <summary>
+    /// GB 門檻刻線位置（0～1）：已使用比例達此值即可用 GB 低於 GB 門檻；
+    /// 未設定 GB 門檻或無法取得總量時為 null（不畫）。
+    /// </summary>
+    public double? GbMarkerRatio { get; init; }
+
+    /// <summary>
+    /// 橫條是否顯示為紅色：本次已達告警條件（與告警判斷同一套規則，含 GB 條件），
+    /// 或此磁碟的告警仍在進行中（冷卻、恢復中；可用空間回到遲滯區間但尚未恢復）。
+    /// </summary>
     public bool OverThreshold { get; init; }
 }
 
@@ -126,13 +135,17 @@ public sealed class DiskViewModel(TrendHistory history, AppSettings settings) : 
         var disk = s.Find<DiskResult>();
         var io = s.Find<DiskIoResult>();
         SetStatus(s.Find(ModuleNames.Disk), s.Find(ModuleNames.DiskIo));
+        ThresholdSettings thresholds = settings.Thresholds;
+        HashSet<string> activeTargets = data.Alerts.Enabled ? [.. data.Alerts.Active.Select(a => a.Target)] : [];
         Capacity = [.. (disk?.Disks ?? []).Select(d => new DiskCapacityRow(
             d.Drive, d.VolumeLabel ?? string.Empty, Gb(d.TotalGB), Gb(d.UsedGB), Gb(d.FreeGB), Percent(d.UsedPercent),
             UiText.Status(d.Status), UiText.Kind(d.Status), d.ErrorMessage)
         {
             UsedRatio = d.Status == MonitorStatus.OK && d.UsedPercent is double used ? Math.Clamp(used / 100, 0, 1) : null,
-            MarkerRatio = Math.Clamp(1 - (settings.Thresholds.DiskFreePercent / 100), 0, 1),
-            OverThreshold = AlertConditionEvaluator.DiskCondition(d, settings.Thresholds) == AlertCondition.Breach,
+            MarkerRatio = Math.Clamp(1 - (thresholds.DiskFreePercent / 100), 0, 1),
+            GbMarkerRatio = thresholds.DiskFreeGB is double gb && d.TotalGB is double total && total > 0 ? Math.Clamp(1 - (gb / total), 0, 1) : null,
+            OverThreshold = AlertConditionEvaluator.DiskCondition(d, thresholds) == AlertCondition.Breach
+                || activeTargets.Contains(AlertConditionEvaluator.DiskTarget(d.Drive)),
         })];
         Io = [.. (io?.Disks ?? []).Select(d => new DiskIoRow(
             d.Scope == DiskIoScope.Logical ? "邏輯" : "實體", d.Disk,

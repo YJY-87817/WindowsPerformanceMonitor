@@ -20,7 +20,7 @@
                 <DataGridTextColumn Header="總量" Binding="{Binding Total}" Width="100" />
                 <DataGridTextColumn Header="已使用" Binding="{Binding Used}" Width="100" />
                 <DataGridTextColumn Header="可用" Binding="{Binding Free}" Width="100" />
-                <DataGridTemplateColumn Header="使用率（刻線為告警門檻）" Width="190">
+                <DataGridTemplateColumn Header="使用率（刻線：% 門檻，虛線：GB 門檻）" Width="230">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <Grid Margin="4,2">
@@ -28,7 +28,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" MinWidth="52" />
                                 </Grid.ColumnDefinitions>
-                                <controls:BarGaugeControl Ratio="{Binding UsedRatio}" MarkerRatio="{Binding MarkerRatio}" IsAlert="{Binding OverThreshold}"
+                                <controls:BarGaugeControl Ratio="{Binding UsedRatio}" MarkerRatio="{Binding MarkerRatio}" SecondMarkerRatio="{Binding GbMarkerRatio}" IsAlert="{Binding OverThreshold}"
                                                           Height="16" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="{Binding UsedPercent}" TextAlignment="Right" Margin="8,0,0,0" VerticalAlignment="Center" />
                             </Grid>
