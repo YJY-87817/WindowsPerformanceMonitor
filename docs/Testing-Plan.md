@@ -283,3 +283,13 @@ CI 沒有 GPU 時，GPU 測試標示 Skipped，不得宣稱已完成實機驗證
 | Release 建置（0 警告、0 錯誤）、Format、單元測試（Core 22、Reporting 51、Application 162、Infrastructure 202、Presentation 107） | Linux 開發環境，.NET SDK 10.0.100，`EnableWindowsTargeting` | Passed（544 個） |
 | 單元測試新增：磁碟橫條在告警進行中維持紅色（告警停用時不算）、GB 門檻刻線位置與無資料時為空、總覽迷你走勢依模組狀態顯示 | 同上 | Passed |
 | WPF 畫面：日期選擇下拉鈕寬度、門檻標籤錯開、GB 虛線刻線、橫條不放大 | Windows 實機，[清單](Manual-Test-Checklist.md) C9、C16、C18～C20 | Not Tested（之後測試） |
+
+### Phase 7（2026-12-03）：專業版介面（決策 0010）
+
+| 項目 | 環境 | 結果 |
+|---|---|---|
+| Release 建置（0 警告、0 錯誤）、Format、單元測試（Core 22、Reporting 51、Application 162、Infrastructure 202、Presentation 110） | Linux 開發環境，.NET SDK 10.0.100，`EnableWindowsTargeting` | Passed（547 個） |
+| 單元測試新增／改寫：趨勢保留 1 小時、時間範圍只取範圍內取樣（縱軸、統計）、停留容許距離隨範圍縮放、P95 Nearest Rank 與完整度、圖例摘要、時間範圍選項；儀表板量表（正常、告警中、模組無法使用、磁碟取使用率最高者、磁碟 I/O、GPU、溫度取最高者）、磁碟表、程序前 6 名與合計、告警事件與停用提示、門檻線；效能明細 8 張圖、統計摘要（超過門檻筆數、完整度）、無資料原因；主視窗 6 頁、切換時間範圍重畫、即時狀態文字 | 同上 | Passed |
+| 文字對比度：主要文字、次要文字、狀態色（綠 #3FB950、琥珀 #F5A524、紅 #FF6B6B、藍 #4C9AFF）對面板底 #171A20 皆 ≥ 4.5:1（WCAG 公式；紅色由設計稿的 #F2545B〔3.7:1〕調亮） | 計算 | Passed |
+| Smoke Test（tools/smoke-test.ps1）改為 6 個頁面、報告頁為第 5 頁；新增圖表時間範圍切到「1 小時」後看儀表板與效能明細再切回「5 分」。第一次 CI 因腳本仍預期 9 頁而失敗（`WPF 導覽只有 6 個頁面`），修正後重跑 | Windows CI | 見 PR CI |
+| WPF 畫面（XAML 只確認可編譯，沒有實際顯示）：頂端列、圖示導覽、時間範圍切換、量表、面板、小圖、統計表、裝置表 | Windows 11／10 實機，[清單](Manual-Test-Checklist.md) C1～C23 | **Not Tested（之後測試）** |

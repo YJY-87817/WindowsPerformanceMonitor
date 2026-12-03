@@ -3,27 +3,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:PerformanceMonitor.Presentation.ViewModels;assembly=PerformanceMonitor.Presentation"
         xmlns:views="clr-namespace:PerformanceMonitor.App.Views"
-        Title="{Binding Title}" Height="720" Width="1100" MinHeight="480" MinWidth="760"
-        Background="{StaticResource WindowBackgroundBrush}"
+        Title="{Binding Title}" Height="860" Width="1360" MinHeight="520" MinWidth="820"
+        Background="{StaticResource WindowBackgroundBrush}" FontFamily="{StaticResource UiFont}"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Window.Resources>
-        <DataTemplate DataType="{x:Type vm:OverviewViewModel}">
-            <views:OverviewView />
+        <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+            <views:DashboardView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PerformanceViewModel}">
+            <views:PerformanceView />
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:StatusViewModel}">
             <views:StatusView />
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:TrendViewModel}">
-            <views:TrendView />
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:DiskViewModel}">
-            <views:DiskView />
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:NetworkViewModel}">
-            <views:NetworkView />
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:TemperatureViewModel}">
-            <views:TemperatureView />
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:ProcessViewModel}">
             <views:ProcessView />
@@ -37,15 +28,41 @@
     </Window.Resources>
 
     <DockPanel>
-        <!-- 上方：監控狀態與開始／停止 -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,10">
+        <!-- 頂端列：程式名稱與頁面路徑；右側為圖表時間範圍、即時狀態、開始／停止 -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource HeaderBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,8">
             <DockPanel LastChildFill="False">
-                <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Ellipse Width="10" Height="10" Fill="{Binding StateKind, Converter={StaticResource StatusBrush}}" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding StateText}" Margin="6,0,12,0" VerticalAlignment="Center" AutomationProperties.Name="監控狀態" />
-                    <Button Content="開始(_S)" Command="{Binding StartCommand}" AutomationProperties.Name="開始監控" />
-                    <Button Content="停止(_T)" Command="{Binding StopCommand}" AutomationProperties.Name="停止監控" />
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="20" Height="20" CornerRadius="3" Background="{StaticResource AccentBrush}">
+                        <Path Data="M4,13 L8,9 L11,12 L16,6" Stroke="{StaticResource WindowBackgroundBrush}" StrokeThickness="2"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                    </Border>
+                    <TextBlock Text="效能監控" FontSize="14" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="/" FontSize="13" Foreground="{StaticResource SecondaryTextBrush}" Margin="8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding SelectedPage.Title}" FontSize="13" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Margin="0,0,12,0" ClipToBounds="True"
+                            ToolTip="圖表時間範圍（儀表板與效能明細）；更長的期間請用「報告」">
+                        <ListBox ItemsSource="{Binding RangeOptions}" SelectedItem="{Binding SelectedRange}" DisplayMemberPath="Label"
+                                 ItemContainerStyle="{StaticResource SegmentItem}" Background="Transparent" BorderThickness="0" Padding="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="圖表時間範圍">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                        </ListBox>
+                    </Border>
+                    <Border CornerRadius="4" Padding="10,0" Height="28" Background="{StaticResource HoverBrush}" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="{Binding StateKind, Converter={StaticResource StatusBrush}}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding LiveText}" Style="{StaticResource Mono}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
+                                       AutomationProperties.Name="監控狀態" />
+                        </StackPanel>
+                    </Border>
+                    <Button Content="開始(_S)" Command="{Binding StartCommand}" Margin="12,0,0,0" Padding="12,3" MinWidth="64" AutomationProperties.Name="開始監控" />
+                    <Button Content="停止(_T)" Command="{Binding StopCommand}" Padding="12,3" MinWidth="64" AutomationProperties.Name="停止監控" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -56,19 +73,22 @@
             <TextBlock Text="{Binding Banner}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" />
         </Border>
 
-        <!-- 左側導覽 -->
-        <ListBox DockPanel.Dock="Left" Width="170" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}"
-                 Background="{StaticResource NavigationBrush}" BorderThickness="0" Padding="0,8"
-                 AutomationProperties.Name="頁面">
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock Text="{Binding Title}" Padding="12,8" FontSize="14" />
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <!-- 左側導覽：56 px 圖示列；滑鼠停留顯示頁名 -->
+        <Border DockPanel.Dock="Left" Width="56" Background="{StaticResource NavigationBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
+            <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" ItemContainerStyle="{StaticResource RailItem}"
+                     Background="Transparent" BorderThickness="0" Padding="0,8" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="頁面">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Converter={StaticResource PageIcon}}" FontFamily="{StaticResource IconFont}" FontSize="17"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-            <ContentControl Content="{Binding SelectedPage}" Margin="20" Focusable="False" />
+            <ContentControl Content="{Binding SelectedPage}" Margin="12" Focusable="False" />
         </ScrollViewer>
     </DockPanel>
 </Window>

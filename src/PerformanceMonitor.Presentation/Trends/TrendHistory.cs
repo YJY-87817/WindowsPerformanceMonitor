@@ -45,14 +45,17 @@ public enum TrendGroup
 public sealed record TrendSample(DateTimeOffset Time, IReadOnlyDictionary<TrendGroup, IReadOnlyDictionary<string, double?>> Values);
 
 /// <summary>
-/// 最近 <see cref="Window"/>（5 分鐘，Phase 3b 確認）的趨勢資料，只放在記憶體。
-/// 每次取樣（不是每次畫面更新）記錄一筆，畫面只在更新時讀取。停止再開始時保留舊資料，
-/// 中間沒有資料的時段由圖表斷開（見 <see cref="TrendChartBuilder"/>）。執行緒安全。
+/// 最近 <see cref="Retention"/>（1 小時，Phase 7 由 5 分鐘延長，供時間範圍切換）的趨勢資料，只放在記憶體。
+/// 每次取樣（不是每次畫面更新）記錄一筆，畫面只在更新時讀取，並依選擇的時間範圍（<see cref="TrendRange"/>）取用。
+/// 停止再開始時保留舊資料，中間沒有資料的時段由圖表斷開（見 <see cref="TrendChartBuilder"/>）。執行緒安全。
 /// </summary>
 public sealed class TrendHistory : IDisposable
 {
-    /// <summary>保留的時間範圍。</summary>
-    public static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
+    /// <summary>保留的時間範圍（最長可選的圖表範圍）。</summary>
+    public static readonly TimeSpan Retention = TimeSpan.FromHours(1);
+
+    /// <summary>預設的圖表時間範圍。</summary>
+    public static readonly TimeSpan DefaultWindow = TimeSpan.FromMinutes(5);
 
     private readonly Lock _gate = new();
     private readonly Queue<TrendSample> _samples = new();
@@ -91,7 +94,7 @@ public sealed class TrendHistory : IDisposable
         lock (_gate)
         {
             _samples.Enqueue(sample);
-            while (_samples.Count > 0 && sample.Time - _samples.Peek().Time > Window)
+            while (_samples.Count > 0 && sample.Time - _samples.Peek().Time > Retention)
             {
                 _samples.Dequeue();
             }
@@ -156,6 +159,20 @@ public sealed class TrendHistory : IDisposable
     private static double? Ok(ModuleResult? result, double? value) => result?.Status == MonitorStatus.OK ? value : null;
 
     private void OnSnapshot(object? sender, MonitorSnapshot snapshot) => Add(snapshot);
+}
+
+/// <summary>圖表時間範圍選項。</summary>
+/// <param name="Label">顯示文字，例如「15 分」。</param>
+/// <param name="Window">時間長度（不超過 <see cref="TrendHistory.Retention"/>）。</param>
+public sealed record TrendRange(string Label, TimeSpan Window)
+{
+    /// <summary>可選的時間範圍：5 分、15 分、1 小時。更長的期間使用「報告」（由 CSV 計算）。</summary>
+    public static IReadOnlyList<TrendRange> Options { get; } =
+    [
+        new("5 分", TimeSpan.FromMinutes(5)),
+        new("15 分", TimeSpan.FromMinutes(15)),
+        new("1 小時", TimeSpan.FromHours(1)),
+    ];
 }
 
 /// <summary>趨勢數值的輔助方法。</summary>

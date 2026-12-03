@@ -25,6 +25,33 @@ public readonly record struct HoverHit(ChartSeries Series, HoverPoint Point);
 /// <param name="Label">標籤文字。</param>
 public sealed record ChartReferenceLine(double Value, double Y, string Label);
 
+/// <summary>一條線在圖表時間範圍內的統計（只計入有數值的取樣）。</summary>
+/// <param name="Minimum">最低。</param>
+/// <param name="Average">平均。</param>
+/// <param name="P95">P95（Nearest Rank 法，與報告相同）。</param>
+/// <param name="Maximum">最高。</param>
+/// <param name="ValueCount">有數值的取樣數。</param>
+/// <param name="SampleCount">範圍內的取樣數（含無法取得的）。</param>
+public sealed record SeriesStats(double Minimum, double Average, double P95, double Maximum, int ValueCount, int SampleCount)
+{
+    /// <summary>資料完整度（有數值的取樣占比，0～1）。</summary>
+    public double Coverage => SampleCount == 0 ? 0 : (double)ValueCount / SampleCount;
+
+    /// <summary>由數值計算；沒有數值時為 null。</summary>
+    public static SeriesStats? From(IReadOnlyList<double> values, int sampleCount)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (values.Count == 0)
+        {
+            return null;
+        }
+
+        double[] sorted = [.. values.Order()];
+        int rank = (int)Math.Ceiling(0.95 * sorted.Length); // Nearest Rank：第 ⌈0.95 N⌉ 個
+        return new SeriesStats(sorted[0], values.Average(), sorted[Math.Max(rank, 1) - 1], sorted[^1], values.Count, sampleCount);
+    }
+}
+
 /// <summary>一條線。</summary>
 /// <param name="Name">名稱（例如 <c>CPU</c>、<c>C:</c>、<c>GPU 0</c>）。</param>
 /// <param name="ColorIndex">顏色編號（畫面依此取色）。</param>
@@ -34,6 +61,12 @@ public sealed record ChartSeries(string Name, int ColorIndex, IReadOnlyList<IRea
 {
     /// <summary>所有有數值的取樣點（由舊到新），滑鼠停留時使用。</summary>
     public IReadOnlyList<HoverPoint> Points { get; init; } = [];
+
+    /// <summary>時間範圍內的統計；沒有數值時為 null。</summary>
+    public SeriesStats? Stats { get; init; }
+
+    /// <summary>圖例摘要：「目前 37% · 平均 34% · 最高 88%」；沒有數值時為「—」。</summary>
+    public string SummaryText { get; init; } = UiText.NoValue;
 }
 
 /// <summary>一張趨勢圖。</summary>
@@ -46,6 +79,9 @@ public sealed record TrendChart(string Title, double YMax, string YMaxText, IRea
 {
     /// <summary>單位（例如 <c>%</c>、<c>Mbps</c>）；停留提示使用。</summary>
     public string Unit { get; init; } = string.Empty;
+
+    /// <summary>橫軸的時間範圍（右端為最新一筆取樣）。</summary>
+    public TimeSpan Window { get; init; } = TrendHistory.DefaultWindow;
 
     /// <summary>橫向參考線（例如告警門檻）；沒有時為空。</summary>
     public IReadOnlyList<ChartReferenceLine> ReferenceLines { get; init; } = [];
@@ -116,7 +152,8 @@ public static class TrendChartBuilder
     /// <param name="minimumMax">自動調整時縱軸最大值的下限。</param>
     /// <param name="emptyText">沒有任何資料時顯示的文字。</param>
     /// <param name="referenceLines">橫向參考線（數值與標籤，例如告警門檻）；高於縱軸最大值的不畫。</param>
-    /// <param name="seriesFilter">只畫名稱符合的線（例如總覽只取 CPU）；null 時全部。</param>
+    /// <param name="seriesFilter">只畫名稱符合的線（例如只取 CPU）；null 時全部。</param>
+    /// <param name="window">橫軸時間範圍（以最新一筆取樣為右端）；null 時為 <see cref="TrendHistory.DefaultWindow"/>。範圍外的取樣不畫、不計入統計。</param>
     public static TrendChart Build(
         string title,
         string unit,
@@ -127,9 +164,17 @@ public static class TrendChartBuilder
         double minimumMax,
         string emptyText,
         IReadOnlyList<(double Value, string Label)>? referenceLines = null,
-        Func<string, bool>? seriesFilter = null)
+        Func<string, bool>? seriesFilter = null,
+        TimeSpan? window = null)
     {
         ArgumentNullException.ThrowIfNull(samples);
+        TimeSpan span = window ?? TrendHistory.DefaultWindow;
+        if (samples.Count > 0)
+        {
+            DateTimeOffset from = samples[^1].Time - span;
+            samples = [.. samples.Where(s => s.Time >= from)];
+        }
+
         string[] names =
         [
             .. samples.SelectMany(s => s.Values.TryGetValue(group, out var v) ? v.Keys : [])
@@ -143,12 +188,12 @@ public static class TrendChartBuilder
         ];
         if (samples.Count == 0 || names.Length == 0 || values.Length == 0)
         {
-            return new TrendChart(title, fixedMax ?? minimumMax, Axis(fixedMax ?? minimumMax, unit), [], emptyText) { Unit = unit };
+            return new TrendChart(title, fixedMax ?? minimumMax, Axis(fixedMax ?? minimumMax, unit), [], emptyText) { Unit = unit, Window = span };
         }
 
         double yMax = fixedMax ?? NiceCeiling(Math.Max(values.Max() * 1.1, minimumMax));
         DateTimeOffset end = samples[^1].Time;
-        DateTimeOffset start = end - TrendHistory.Window;
+        DateTimeOffset start = end - span;
         TimeSpan gap = sampleInterval * GapFactor;
 
         ChartSeries[] series =
@@ -157,9 +202,15 @@ public static class TrendChartBuilder
             {
                 double? latest = Value(samples[^1], group, name);
                 string current = latest is double v ? ValueText(v, unit) : UiText.NoValue;
-                return new ChartSeries(name, index, Segments(samples, group, name, start, gap, yMax), current)
+                List<HoverPoint> points = Points(samples, group, name, start, span);
+                SeriesStats? stats = SeriesStats.From([.. points.Select(p => p.Value)], samples.Count);
+                return new ChartSeries(name, index, Segments(samples, group, name, start, span, gap, yMax), current)
                 {
-                    Points = Points(samples, group, name, start),
+                    Points = points,
+                    Stats = stats,
+                    SummaryText = stats is null
+                        ? UiText.NoValue
+                        : $"目前 {current} · 平均 {ValueText(stats.Average, unit)} · 最高 {ValueText(stats.Maximum, unit)}",
                 };
             }),
         ];
@@ -170,8 +221,9 @@ public static class TrendChartBuilder
         return new TrendChart(title, yMax, Axis(yMax, unit), series, null)
         {
             Unit = unit,
+            Window = span,
             ReferenceLines = lines,
-            HoverTolerance = Math.Max(sampleInterval / TrendHistory.Window, 0.01),
+            HoverTolerance = (sampleInterval > TimeSpan.FromSeconds(3) ? sampleInterval : TimeSpan.FromSeconds(3)) / span,
         };
     }
 
@@ -199,14 +251,14 @@ public static class TrendChartBuilder
         return 10 * magnitude;
     }
 
-    private static List<HoverPoint> Points(IReadOnlyList<TrendSample> samples, TrendGroup group, string name, DateTimeOffset start)
+    private static List<HoverPoint> Points(IReadOnlyList<TrendSample> samples, TrendGroup group, string name, DateTimeOffset start, TimeSpan span)
     {
         var points = new List<HoverPoint>();
         foreach (TrendSample sample in samples)
         {
             if (Value(sample, group, name) is double value)
             {
-                points.Add(new HoverPoint(Math.Clamp((sample.Time - start) / TrendHistory.Window, 0, 1), sample.Time, value));
+                points.Add(new HoverPoint(Math.Clamp((sample.Time - start) / span, 0, 1), sample.Time, value));
             }
         }
 
@@ -214,7 +266,7 @@ public static class TrendChartBuilder
     }
 
     private static List<IReadOnlyList<ChartPoint>> Segments(
-        IReadOnlyList<TrendSample> samples, TrendGroup group, string name, DateTimeOffset start, TimeSpan gap, double yMax)
+        IReadOnlyList<TrendSample> samples, TrendGroup group, string name, DateTimeOffset start, TimeSpan span, TimeSpan gap, double yMax)
     {
         var segments = new List<IReadOnlyList<ChartPoint>>();
         var current = new List<ChartPoint>();
@@ -231,7 +283,7 @@ public static class TrendChartBuilder
 
             if (value is double v)
             {
-                double x = Math.Clamp((sample.Time - start) / TrendHistory.Window, 0, 1);
+                double x = Math.Clamp((sample.Time - start) / span, 0, 1);
                 current.Add(new ChartPoint(x, Math.Clamp(v / yMax, 0, 1)));
             }
 

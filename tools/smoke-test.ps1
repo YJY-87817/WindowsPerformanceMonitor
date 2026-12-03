@@ -14,7 +14,7 @@
   3. （僅 Windows）以 settings.json 設定 network.includeNames = ["*"] 再取樣一次：
      網路必須為 OK 且有合計速度；NetworkMetrics CSV 含該次 SampleId。結束後移除設定檔。
   4. （僅 Windows，指定 -App 時）WPF 程式：開啟後自動開始監控（Application Log 有「監控開始」），
-     以 UI Automation 依序切換所有頁面（程式不得因畫面錯誤而結束），
+     以 UI Automation 依序切換所有頁面（程式不得因畫面錯誤而結束），把圖表時間範圍切到 1 小時再看儀表板與效能明細，
      在設定頁按「儲存並重新啟動」（寫出 settings.json、舊程式結束、新程式開啟並再次自動監控），
      關閉主視窗後在 30 秒內結束，且先停止監控（Log 有「監控正常停止」、SystemMetrics CSV 有補寫的資料列）。
 .PARAMETER Exe
@@ -269,8 +269,11 @@ if ($App) {
                 (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, '頁面')))
             $items = @($nav.FindAll([System.Windows.Automation.TreeScope]::Children,
                 (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem))))
-            if ($items.Count -lt 9) {
-                Write-Fail "WPF 導覽只有 $($items.Count) 個頁面（應有 9 個）"
+            # 頁面順序（Phase 7，決策 0010）：儀表板、效能明細、程序、告警與記錄、報告、設定
+            $expectedPages = 6
+            $reportIndex = 4
+            if ($items.Count -lt $expectedPages) {
+                Write-Fail "WPF 導覽只有 $($items.Count) 個頁面（應有 $expectedPages 個）"
             }
             foreach ($item in $items) {
                 $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
@@ -281,14 +284,40 @@ if ($App) {
                     break
                 }
             }
-            if (-not $process.HasExited -and $items.Count -ge 9) {
+            if (-not $process.HasExited -and $items.Count -ge $expectedPages) {
                 Write-Pass "WPF：依序切換 $($items.Count) 個頁面，程式正常"
             }
 
-            # 報告頁（第 7 頁）：按「今天」與「產生報告」，確認寫出今天的報告（完成後會以預設瀏覽器開啟）。
+            # 圖表時間範圍切到「1 小時」，再看儀表板與效能明細（重畫不得讓程式結束），最後切回「5 分」。
+            $range = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, '圖表時間範圍')))
+            $ranges = @()
+            if ($null -ne $range) {
+                $ranges = @($range.FindAll([System.Windows.Automation.TreeScope]::Children,
+                    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem))))
+            }
+            if ($ranges.Count -ne 3) {
+                Write-Fail "WPF 圖表時間範圍應有 3 個選項，找到 $($ranges.Count) 個"
+            } else {
+                $ranges[2].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                foreach ($index in 0, 1) {
+                    $items[$index].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                    Start-Sleep -Milliseconds 1500
+                }
+                $ranges[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                Start-Sleep -Milliseconds 500
+                $process.Refresh()
+                if ($process.HasExited) {
+                    Write-Fail "WPF 切換圖表時間範圍後結束（結束碼 $($process.ExitCode)）"
+                } else {
+                    Write-Pass 'WPF：圖表時間範圍切換（1 小時 → 5 分），儀表板與效能明細正常'
+                }
+            }
+
+            # 報告頁（第 5 頁）：按「今天」與「產生報告」，確認寫出今天的報告（完成後會以預設瀏覽器開啟）。
             $wpfReport = Join-Path $root "Reports\Report_$date-$date.html"
             Remove-Item -LiteralPath $wpfReport -ErrorAction SilentlyContinue
-            $items[6].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            $items[$reportIndex].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
             Start-Sleep -Milliseconds 1000
             $buttons = @{}
             foreach ($name in @('今天', '產生報告')) {

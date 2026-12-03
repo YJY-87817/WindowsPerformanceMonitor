@@ -33,19 +33,19 @@ public static class UiText
     /// <summary>沒有數值時顯示。</summary>
     public const string NoValue = "—";
 
-    /// <summary>頁面：總覽。</summary>
-    public const string OverviewPage = "總覽";
+    /// <summary>頁面：儀表板（Phase 7 取代「總覽」）。</summary>
+    public const string DashboardPage = "儀表板";
 
-    /// <summary>頁面：即時趨勢。</summary>
-    public const string TrendPage = "即時趨勢";
+    /// <summary>頁面：效能明細（Phase 7 合併即時趨勢、磁碟、網路、溫度）。</summary>
+    public const string PerformancePage = "效能明細";
 
-    /// <summary>頁面：磁碟。</summary>
+    /// <summary>效能明細的區塊：磁碟。</summary>
     public const string DiskPage = "磁碟";
 
-    /// <summary>頁面：網路。</summary>
+    /// <summary>效能明細的區塊：網路。</summary>
     public const string NetworkPage = "網路";
 
-    /// <summary>頁面：溫度。</summary>
+    /// <summary>效能明細的區塊：溫度。</summary>
     public const string TemperaturePage = "溫度";
 
     /// <summary>頁面：程序。</summary>
@@ -60,8 +60,8 @@ public static class UiText
     /// <summary>頁面：設定。</summary>
     public const string SettingsPage = "設定";
 
-    /// <summary>頁面：狀態與錯誤。</summary>
-    public const string StatusPage = "狀態與錯誤";
+    /// <summary>頁面：告警與記錄（Phase 7 由「狀態與錯誤」改名）。</summary>
+    public const string StatusPage = "告警與記錄";
 
     /// <summary>模組中文名稱。</summary>
     public static string ModuleTitle(string module) => module switch

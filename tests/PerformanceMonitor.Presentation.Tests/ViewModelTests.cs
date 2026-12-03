@@ -30,35 +30,134 @@ public class ViewModelTests
         MainViewModel vm = Create();
 
         Assert.Equal("Windows 效能監控", vm.Title);
-        Assert.Empty(vm.Overview.Cards);
-        Assert.Equal("尚未取樣", vm.Overview.SampleText);
+        Assert.Empty(vm.Dashboard.Gauges);
+        Assert.Equal("尚未取樣", vm.Dashboard.SampleText);
+        Assert.Equal("已停止", vm.LiveText);
         Assert.Equal("已停止", vm.StateText);
         Assert.True(vm.CanStart);
         Assert.False(vm.CanStop);
-        Assert.Equal(["總覽", "即時趨勢", "磁碟", "網路", "溫度", "程序", "報告", "狀態與錯誤", "設定"], vm.Pages.Select(p => p.Title));
-        Assert.Same(vm.Overview, vm.SelectedPage);
+        Assert.Equal(["儀表板", "效能明細", "程序", "告警與記錄", "報告", "設定"], vm.Pages.Select(p => p.Title));
+        Assert.Same(vm.Dashboard, vm.SelectedPage);
+        Assert.Equal("5 分", vm.SelectedRange.Label);
         Assert.False(vm.HasBanner);
     }
 
     [Fact]
-    public void RefreshBuildsCardsInModuleOrderIncludingProblems()
+    public void RefreshBuildsGaugesIncludingProblems()
     {
         _snapshots.Latest = Samples.Snapshot(
             new CpuResult(MonitorStatus.OK, 25.55),
-            ModuleResult.Unavailable(ModuleNames.Gpu, "找不到 nvidia-smi"),
-            ModuleResult.Disabled(ModuleNames.Network));
+            new MemoryResult(MonitorStatus.OK, 16, 9.9, 6.1, 62),
+            ModuleResult.Unavailable(ModuleNames.Gpu, "找不到 nvidia-smi"));
         MainViewModel vm = Create();
 
         vm.Refresh();
 
+        Gauge cpu = vm.Dashboard.Gauges[0];
+        Assert.Equal(("CPU", 0.2555, "25.6%", "正常 · 門檻 90%", StatusKind.Ok), (cpu.Name, cpu.Ratio!.Value, cpu.ValueText, cpu.StateText, cpu.Kind));
+        Assert.Equal(
+            new Gauge("記憶體", "16.0 GB", 0.62, "62.0%", "9.9 / 16.0 GB", "可用 6.1 GB", "正常 · 門檻 90%", StatusKind.Ok),
+            vm.Dashboard.Gauges[1] with { Detail = null });
+        Gauge gpu = vm.Dashboard.Gauges[2];
+        Assert.Equal(("GPU", null, "—", "找不到 nvidia-smi", "無法使用（Unavailable）", StatusKind.Inactive), (gpu.Name, gpu.Ratio, gpu.ValueText, gpu.Line1, gpu.StateText, gpu.Kind));
+        Assert.Equal("溫度", vm.Dashboard.Gauges[3].Name); // 沒有溫度模組也保留位置
+        Assert.Equal("無法使用", vm.Dashboard.Gauges[3].StateText);
+        Assert.Equal("最後取樣：2026-11-13 14:00:00，耗時 46 ms", vm.Dashboard.SampleText);
+        Assert.Equal("已停止 · 14:00:00", vm.LiveText);
+    }
+
+    [Fact]
+    public void GaugesShowActiveAlerts()
+    {
+        _snapshots.Latest = Samples.Snapshot(
+            new CpuResult(MonitorStatus.OK, 87),
+            new DiskResult(MonitorStatus.OK, [
+                new DiskItem(MonitorStatus.OK, "C:", null, 100, 89, 11, 89, 11),
+                new DiskItem(MonitorStatus.OK, "D:", null, 100, 10, 90, 10, 90),
+            ]));
+        _alerts.Current = new AlertView(true, [
+            new ActiveAlert("CPU", AlertState.Recovering, "87.0%", "≥ 90%", Samples.Time),
+            new ActiveAlert("Disk C:", AlertState.Cooldown, "11%", "free <= 10%", Samples.Time),
+        ], []);
+        MainViewModel vm = Create();
+
+        Gauge cpu = vm.Dashboard.Gauges[0];
+        Gauge disk = vm.Dashboard.Gauges[1];
+        Assert.Equal(("告警中 · 門檻 90%", StatusKind.Error), (cpu.StateText, cpu.Kind));
+        Assert.Equal(("磁碟 C:", "使用率最高", "89.0%", "告警中", StatusKind.Error), (disk.Name, disk.Meta, disk.ValueText, disk.StateText, disk.Kind));
+        Assert.Equal("C: 89.0%（可用 11.00 GB）；D: 10.0%（可用 90.00 GB）", disk.Detail);
+        Assert.Equal(["C:", "D:"], vm.Dashboard.Disks.Select(d => d.Capacity.Drive));
+        Assert.True(vm.Dashboard.Disks[0].Capacity.OverThreshold);
+        Assert.Equal("—", vm.Dashboard.Disks[0].ReadWrite); // 沒有 I/O 模組
+        Assert.Equal("2 顆固定磁碟", vm.Dashboard.DiskSummary);
+    }
+
+    [Fact]
+    public void DashboardListsProcessesAndEvents()
+    {
+        _snapshots.Latest = Samples.Snapshot(
+            new DiskIoResult(MonitorStatus.OK, [new DiskIoItem(MonitorStatus.OK, DiskIoScope.Logical, "C:", 3.21, 0.84, 1, 1, 1, 1, 12)]),
+            new ProcessResult(MonitorStatus.OK, [.. Enumerable.Range(1, 8).Select(i => new ProcessItem(i, $"p{i}", i, 1024.0 / i, null))], 0, 0));
+        _alerts.Current = new AlertView(true, [], [
+            new AlertEvent(Samples.Time.ToOffset(TimeSpan.FromHours(8)), "Disk C:", AlertEventType.Warning, "8.2%", "free <= 10%"),
+            new AlertEvent(Samples.Time.ToOffset(TimeSpan.FromHours(8)).AddMinutes(-5), "CPU", AlertEventType.Recovered, "84.0%", "<= 85%"),
+        ]);
+        MainViewModel vm = Create();
+
+        DashboardViewModel d = vm.Dashboard;
+        Assert.Equal(DashboardViewModel.ProcessCount, d.Processes.Count);
+        Assert.Equal(new DashboardProcessRow("p1", "1,024 MB", 1), d.Processes[0]);
+        Assert.Equal(0.5, d.Processes[1].BarRatio, 9);
+        Assert.StartsWith("前 8 名合計 2.7 GB", d.ProcessSummary, StringComparison.Ordinal);
         Assert.Equal(
             [
-                new ModuleCard("CPU", "正常（OK）", StatusKind.Ok, "25.6%", null),
-                new ModuleCard("NVIDIA GPU", "無法使用（Unavailable）", StatusKind.Inactive, "—", "找不到 nvidia-smi"),
-                new ModuleCard("網路", "已停用（Disabled）", StatusKind.Inactive, "—", null),
+                new AlertEventRow("14:00:00", "Disk C: 告警：8.2%（free <= 10%）", StatusKind.Error),
+                new AlertEventRow("13:55:00", "CPU 已恢復：84.0%（<= 85%）", StatusKind.Ok),
             ],
-            vm.Overview.Cards);
-        Assert.Equal("最後取樣：2026-11-13 14:00:00，耗時 46 ms", vm.Overview.SampleText);
+            d.Events);
+        Assert.True(d.HasEvents);
+        Gauge io = d.Gauges.Single(g => g.Name == "磁碟 I/O");
+        Assert.Equal(("12.0%", "讀 3.2 MB/s", "寫 0.8 MB/s"), (io.ValueText, io.Line1, io.Line2));
+    }
+
+    [Theory]
+    [InlineData(false, "告警已停用")]
+    [InlineData(true, "沒有告警事件")]
+    public void DashboardEventsPlaceholder(bool enabled, string expected)
+    {
+        _alerts.Current = new AlertView(enabled, [], []);
+        MainViewModel vm = Create();
+
+        Assert.False(vm.Dashboard.HasEvents);
+        Assert.Equal(expected, vm.Dashboard.EventsEmptyText);
+    }
+
+    [Fact]
+    public void TemperatureGaugeShowsHottestSensor()
+    {
+        _snapshots.Latest = Samples.Snapshot(
+            new GpuResult(MonitorStatus.OK, [new GpuItem(MonitorStatus.OK, 0, "RTX", 18, 2100, 8192, 52)]),
+            new TemperatureResult(MonitorStatus.OK, [new ThermalZoneItem(MonitorStatus.OK, "TZ00", 48), new ThermalZoneItem(MonitorStatus.Error, "TZ01", null)]));
+        MainViewModel vm = Create();
+
+        Gauge gpu = vm.Dashboard.Gauges.Single(g => g.Name == "GPU");
+        Gauge temp = vm.Dashboard.Gauges.Single(g => g.Name == "溫度");
+        Assert.Equal(("18.0%", "52 °C", "顯存 2100 / 8192 MB"), (gpu.ValueText, gpu.Line1, gpu.Line2));
+        Assert.Equal(("52 °C", "GPU 0", "GPU 溫度", "共 2 個感測器"), (temp.ValueText, temp.Line1, temp.Line2, temp.StateText));
+        Assert.Equal("TZ00 48.0 °C；GPU 0 52.0 °C", temp.Detail);
+    }
+
+    [Fact]
+    public void ChangingRangeRefreshesCharts()
+    {
+        MainViewModel vm = Create();
+
+        vm.SelectedRange = vm.RangeOptions[2];
+
+        Assert.Equal(TimeSpan.FromHours(1), vm.Dashboard.UsageChart!.Window);
+        Assert.All(vm.Performance.Charts, c => Assert.Equal(TimeSpan.FromHours(1), c.Window));
+        vm.SelectedRange = null!;
+        Assert.Same(TrendRange.Options[0], vm.SelectedRange);
     }
 
     [Fact]
@@ -67,7 +166,7 @@ public class ViewModelTests
         _snapshots.Latest = Samples.Snapshot(new CpuResult(MonitorStatus.OK, 1)) with { LoopOverrun = true };
         MainViewModel vm = Create();
 
-        Assert.EndsWith("（超過取樣週期）", vm.Overview.SampleText, StringComparison.Ordinal);
+        Assert.EndsWith("（超過取樣週期）", vm.Dashboard.SampleText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -76,8 +175,8 @@ public class ViewModelTests
         _alerts.Current = new AlertView(true, [new ActiveAlert("CPU", AlertState.Cooldown, "95.0%", "≥ 90%", Samples.Time.ToOffset(TimeSpan.FromHours(8)))], []);
         MainViewModel vm = Create();
 
-        Assert.True(vm.Overview.HasActiveAlerts);
-        Assert.Equal(["CPU：告警中，目前 95.0%（≥ 90%），自 14:00:00 起"], vm.Overview.ActiveAlerts);
+        Assert.True(vm.Dashboard.HasActiveAlerts);
+        Assert.Equal(["CPU：告警中，目前 95.0%（≥ 90%），自 14:00:00 起"], vm.Dashboard.ActiveAlerts);
     }
 
     [Fact]
@@ -173,7 +272,7 @@ public class ViewModelTests
     }
 
     [Fact]
-    public void SelectingNullFallsBackToOverview()
+    public void SelectingNullFallsBackToDashboard()
     {
         MainViewModel vm = Create();
         vm.SelectedPage = vm.Status;
@@ -181,7 +280,7 @@ public class ViewModelTests
 
         vm.SelectedPage = null!;
 
-        Assert.Same(vm.Overview, vm.SelectedPage);
+        Assert.Same(vm.Dashboard, vm.SelectedPage);
     }
 
     [Fact]
@@ -189,12 +288,12 @@ public class ViewModelTests
     {
         MainViewModel vm = Create();
         var changed = new List<string?>();
-        vm.Overview.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.Dashboard.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         _snapshots.Latest = Samples.Snapshot(new CpuResult(MonitorStatus.OK, 1));
 
         vm.Refresh();
 
-        Assert.Contains(nameof(OverviewViewModel.Cards), changed);
-        Assert.Contains(nameof(OverviewViewModel.SampleText), changed);
+        Assert.Contains(nameof(DashboardViewModel.Gauges), changed);
+        Assert.Contains(nameof(DashboardViewModel.SampleText), changed);
     }
 }
