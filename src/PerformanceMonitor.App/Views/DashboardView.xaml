@@ -1,0 +1,138 @@
+<UserControl x:Class="PerformanceMonitor.App.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:PerformanceMonitor.App.Controls">
+    <!-- 面板各自在右下留 12 px，所以整頁往右延伸 12 px，讓最右側面板貼齊內容邊界 -->
+    <StackPanel Margin="0,0,-12,0">
+        <!-- 進行中的告警 -->
+        <Border Background="{StaticResource BannerBrush}" BorderBrush="{StaticResource ErrorBrush}" BorderThickness="1" CornerRadius="4"
+                Padding="12,8" Margin="0,0,12,12" Visibility="{Binding HasActiveAlerts, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="進行中的告警" FontWeight="SemiBold" Foreground="{StaticResource ErrorBrush}" />
+                <ItemsControl ItemsSource="{Binding ActiveAlerts}" Margin="0,2,0,0" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- 第一排：弧形量表 -->
+        <ItemsControl ItemsSource="{Binding Gauges}" Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <controls:ResponsiveUniformGrid MinItemWidth="200" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <HeaderedContentControl Style="{StaticResource Panel}" Header="{Binding Name}" Tag="{Binding Meta}" Padding="10,8,12,10"
+                                            ToolTip="{Binding Detail}" AutomationProperties.Name="{Binding Name}">
+                        <DockPanel>
+                            <Grid Width="84" Height="70" DockPanel.Dock="Left">
+                                <controls:GaugeControl Ratio="{Binding Ratio}" Kind="{Binding Kind}" />
+                                <TextBlock Text="{Binding ValueText}" Style="{StaticResource Mono}" FontSize="16" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,4,0,0" />
+                            </Grid>
+                            <StackPanel VerticalAlignment="Center" Margin="10,0,0,0">
+                                <TextBlock Text="{Binding Line1}" Style="{StaticResource Mono}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Line2}" Style="{StaticResource Mono}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"
+                                           TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                <TextBlock Text="{Binding StateText}" FontSize="11" Foreground="{Binding Kind, Converter={StaticResource StatusBrush}}"
+                                           TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </HeaderedContentControl>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- 第二排：CPU／記憶體（寬）與網路 -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ContentControl Content="{Binding UsageChart}" ContentTemplate="{StaticResource TrendChartPanel}" Focusable="False" />
+            <ContentControl Grid.Column="1" Content="{Binding NetworkChart}" ContentTemplate="{StaticResource TrendChartPanel}" Focusable="False" />
+        </Grid>
+
+        <!-- 第三排：磁碟、程序、告警事件 -->
+        <controls:ResponsiveUniformGrid MinItemWidth="340">
+            <HeaderedContentControl Style="{StaticResource Panel}" Header="磁碟" Tag="{Binding DiskSummary}" Padding="12,4,12,8">
+                <ItemsControl ItemsSource="{Binding Disks}" Focusable="False" AutomationProperties.Name="磁碟">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Height="30" ToolTip="{Binding Capacity.Message}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="88" />
+                                    <ColumnDefinition Width="82" />
+                                    <ColumnDefinition Width="52" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Capacity.Drive}" FontSize="12" VerticalAlignment="Center" />
+                                <controls:BarGaugeControl Grid.Column="1" Ratio="{Binding Capacity.UsedRatio}" MarkerRatio="{Binding Capacity.MarkerRatio}"
+                                                          SecondMarkerRatio="{Binding Capacity.GbMarkerRatio}" IsAlert="{Binding Capacity.OverThreshold}"
+                                                          Height="12" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding Capacity.Free}" Style="{StaticResource Mono}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
+                                           ToolTip="可用空間" />
+                                <TextBlock Grid.Column="3" Text="{Binding ReadWrite}" Style="{StaticResource Mono}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
+                                           ToolTip="讀 / 寫 MB/s" />
+                                <TextBlock Grid.Column="4" Text="{Binding Busy}" Style="{StaticResource Mono}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
+                                           ToolTip="忙碌率" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </HeaderedContentControl>
+
+            <HeaderedContentControl Style="{StaticResource Panel}" Header="程序 · Working Set" Tag="{Binding ProcessSummary}" Padding="12,4,12,8">
+                <ItemsControl ItemsSource="{Binding Processes}" Focusable="False" AutomationProperties.Name="記憶體用量前幾名的程序">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Height="26">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="140" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="84" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <controls:BarGaugeControl Grid.Column="1" Ratio="{Binding BarRatio}" Height="8" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding WorkingSet}" Style="{StaticResource Mono}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </HeaderedContentControl>
+
+            <HeaderedContentControl Style="{StaticResource Panel}" Header="告警事件" Tag="最近 5 筆" Padding="12,4,12,8">
+                <Grid>
+                    <TextBlock Text="{Binding EventsEmptyText}" Style="{StaticResource Secondary}" Margin="0,6,0,0"
+                               Visibility="{Binding HasEvents, Converter={StaticResource InverseBoolToVisibility}}" />
+                    <ItemsControl ItemsSource="{Binding Events}" Focusable="False" AutomationProperties.Name="告警事件">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Height="26">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="66" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Time}" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                    <Rectangle Grid.Column="1" Width="8" Height="8" Fill="{Binding Kind, Converter={StaticResource StatusBrush}}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Text}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               ToolTip="{Binding Text}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </HeaderedContentControl>
+        </controls:ResponsiveUniformGrid>
+
+        <TextBlock Text="{Binding SampleText}" Style="{StaticResource Secondary}" FontSize="11" Margin="0,0,12,0" />
+    </StackPanel>
+</UserControl>

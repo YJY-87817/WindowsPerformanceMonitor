@@ -16,7 +16,7 @@ public class DevicePageTests
     [Fact]
     public void DiskPageShowsCapacityAndIo()
     {
-        var page = new DiskViewModel(new TrendHistory(), new AppSettings());
+        var page = new DiskViewModel(new AppSettings());
 
         page.Refresh(Data(
             new DiskResult(MonitorStatus.Error, [
@@ -39,7 +39,7 @@ public class DevicePageTests
     [Fact]
     public void PagesKeepLastDataBeforeFirstSample()
     {
-        var page = new DiskViewModel(new TrendHistory(), new AppSettings());
+        var page = new DiskViewModel(new AppSettings());
 
         page.Refresh(new RefreshData(null, new AlertView(true, [], [])));
 
@@ -50,7 +50,7 @@ public class DevicePageTests
     [Fact]
     public void NetworkPageShowsAdaptersAndTotals()
     {
-        var page = new NetworkViewModel(new TrendHistory(), new AppSettings());
+        var page = new NetworkViewModel();
 
         page.Refresh(Data(new NetworkResult(MonitorStatus.OK, [
             new NetworkAdapterItem(MonitorStatus.OK, "Ethernet", "Intel", "{1}", true, 1, 1, 12.345, 1.5),
@@ -65,7 +65,7 @@ public class DevicePageTests
     [Fact]
     public void NetworkWithoutAdaptersShowsReason()
     {
-        var page = new NetworkViewModel(new TrendHistory(), new AppSettings());
+        var page = new NetworkViewModel();
 
         page.Refresh(Data(new NetworkResult(MonitorStatus.Unavailable, [], null, null) { ErrorCode = ErrorCode.Unavailable, ErrorMessage = "沒有符合條件的網路介面卡" }));
 
@@ -77,7 +77,7 @@ public class DevicePageTests
     [Fact]
     public void TemperaturePageListsGpuThenThermalZonesWithNote()
     {
-        var page = new TemperatureViewModel(new TrendHistory(), new AppSettings());
+        var page = new TemperatureViewModel();
 
         page.Refresh(Data(
             new GpuResult(MonitorStatus.OK, [new GpuItem(MonitorStatus.OK, 0, "RTX 4060", 35, 1, 2, 61)]),
@@ -110,53 +110,78 @@ public class DevicePageTests
     }
 
     [Fact]
-    public void DevicePagesBuildTrendCharts()
+    public void PerformancePageBuildsChartsAndDeviceTables()
     {
         var history = new TrendHistory();
         history.Add(Samples.Snapshot(
+            new CpuResult(MonitorStatus.OK, 30),
+            new MemoryResult(MonitorStatus.OK, 16, 8, 8, 50),
             new DiskIoResult(MonitorStatus.OK, [new DiskIoItem(MonitorStatus.OK, DiskIoScope.Logical, "C:", 1.5, 0.5, 120, 80, 2, 4.5, 25)]),
             new NetworkResult(MonitorStatus.OK, [new NetworkAdapterItem(MonitorStatus.OK, "Ethernet", null, null, true, 1, 1, 10, 2)], 10, 2),
             new GpuResult(MonitorStatus.OK, [new GpuItem(MonitorStatus.OK, 0, "RTX", 35, 1, 2, 61)]),
             new TemperatureResult(MonitorStatus.OK, [new ThermalZoneItem(MonitorStatus.OK, "TZ00", 48.5), new ThermalZoneItem(MonitorStatus.Error, "TZ01", null)])));
-        var settings = new AppSettings();
-        RefreshData data = Data(
-            new DiskIoResult(MonitorStatus.OK, []), new NetworkResult(MonitorStatus.OK, [], 0, 0), new GpuResult(MonitorStatus.OK, []));
+        var page = new PerformanceViewModel(history, new AppSettings());
 
-        var disk = new DiskViewModel(history, settings);
-        var network = new NetworkViewModel(history, settings);
-        var temperature = new TemperatureViewModel(history, settings);
-        disk.Refresh(data);
-        network.Refresh(data);
-        temperature.Refresh(data);
+        page.Refresh(Data(
+            new DiskResult(MonitorStatus.OK, [new DiskItem(MonitorStatus.OK, "C:", null, 100, 50, 50, 50, 50)]),
+            new NetworkResult(MonitorStatus.OK, [new NetworkAdapterItem(MonitorStatus.OK, "Ethernet", null, null, true, 1, 1, 10, 2)], 10, 2)));
 
-        Assert.Equal(["各磁碟讀取速度", "各磁碟寫入速度", "各磁碟忙碌率"], disk.Charts.Select(c => c.Title));
-        Assert.All(disk.Charts, c => Assert.True(c.HasData));
-        Assert.Equal("1.50 MB/s", disk.Charts[0].Series[0].CurrentText);
-        Assert.Equal(["各介面卡下載", "各介面卡上傳"], network.Charts.Select(c => c.Title));
-        Assert.Equal("10.0 Mbps", network.Charts[0].Series[0].CurrentText);
-        TrendChart temp = Assert.Single(temperature.Charts);
+        Assert.Equal(
+            ["CPU 使用率", "記憶體使用率", "磁碟讀取", "磁碟寫入", "磁碟忙碌率", "網路下載 / 上傳", "GPU 使用率", "溫度"],
+            page.Charts.Select(c => c.Title));
+        Assert.All(page.Charts, c => Assert.True(c.HasData));
+        Assert.Equal("CPU", Assert.Single(page.Charts[0].Series).Name);
+        Assert.Single(page.Charts[0].ReferenceLines);
+        Assert.Equal("記憶體", Assert.Single(page.Charts[1].Series).Name);
+        Assert.Equal("1.50 MB/s", page.Charts[2].Series[0].CurrentText);
+        TrendChart temp = page.Charts[7];
         Assert.Equal(["GPU 0", "TZ00", "TZ01"], temp.Series.Select(x => x.Name));
         Assert.Equal("—", temp.Series[2].CurrentText); // 非 OK 的熱區不畫線
-        Assert.Equal("48.5 °C", temp.Series[1].CurrentText);
+        Assert.Single(page.Disk.Capacity);
+        Assert.Single(page.Network.Adapters);
+        Assert.Equal(UiText.ThermalZoneNote, page.ThermalNote);
     }
 
     [Fact]
-    public void DevicePageChartsShowReasonWithoutData()
+    public void PerformanceStatsListEverySeriesWithData()
     {
-        var disk = new DiskViewModel(new TrendHistory(), new AppSettings());
-        var temperature = new TemperatureViewModel(new TrendHistory(), new AppSettings());
+        var history = new TrendHistory();
+        for (int i = 0; i < 20; i++)
+        {
+            // CPU 1～20%，其中第 19、20 筆 ≥ 自訂門檻 19%；記憶體第 0 筆無法取得
+            history.Add(Samples.Snapshot(
+                new CpuResult(MonitorStatus.OK, i + 1),
+                new MemoryResult(i == 0 ? MonitorStatus.Error : MonitorStatus.OK, 16, 8, 8, i == 0 ? null : 50)) with
+            { TimestampUtc = Samples.Time.AddSeconds(i * 2) });
+        }
 
-        disk.Refresh(Data());
-        temperature.Refresh(Data());
+        var settings = new AppSettings { Thresholds = new ThresholdSettings { CpuPercent = 19, CpuRecoveryPercent = 15 } };
+        var page = new PerformanceViewModel(history, settings);
 
-        Assert.All(disk.Charts, c => Assert.False(c.HasData));
-        Assert.Equal("尚無資料（沒有邏輯磁碟 I/O 資料）", disk.Charts[0].EmptyText);
-        Assert.Equal("無法使用（沒有溫度資料）", Assert.Single(temperature.Charts).EmptyText);
+        page.Refresh(Data()); // 快照的本機時差 +8
+
+        StatsRow cpu = page.Stats.Single(r => r.Metric == "CPU 使用率");
+        Assert.Equal(new StatsRow("CPU 使用率", "%", "1.00%", "10.5%", "19.0%", "20.0%", "2 筆", "100%", StatusKind.Ok), cpu);
+        StatsRow ram = page.Stats.Single(r => r.Metric == "記憶體使用率");
+        Assert.Equal("95%", ram.Coverage);
+        Assert.Equal(StatusKind.Pending, ram.CoverageKind);
+        Assert.Equal(2, page.Stats.Count); // 其他圖沒有資料，不列出
+        Assert.StartsWith("14:00:00 – 14:00:38 · 20 筆取樣", page.StatsRangeText, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ProcessPageHasNoTrendCharts() =>
-        Assert.Empty(new ProcessViewModel().Charts);
+    public void PerformanceChartsShowReasonWithoutData()
+    {
+        var page = new PerformanceViewModel(new TrendHistory(), new AppSettings());
+
+        page.Refresh(Data());
+
+        Assert.All(page.Charts, c => Assert.False(c.HasData));
+        Assert.Equal("尚無資料（沒有邏輯磁碟 I/O 資料）", page.Charts[2].EmptyText);
+        Assert.Equal("無法使用（沒有溫度資料）", page.Charts[7].EmptyText);
+        Assert.Empty(page.Stats);
+        Assert.Equal("尚無資料", page.StatsRangeText);
+    }
 
     [Theory]
     [InlineData(95, 5, true)]   // 可用 5% ≤ 門檻 10%
@@ -164,7 +189,7 @@ public class DevicePageTests
     [InlineData(80, 20, false)]
     public void DiskBarMarksThresholdBreach(double usedPercent, double freePercent, bool breach)
     {
-        var page = new DiskViewModel(new TrendHistory(), new AppSettings());
+        var page = new DiskViewModel(new AppSettings());
 
         page.Refresh(Data(new DiskResult(MonitorStatus.OK, [new DiskItem(MonitorStatus.OK, "C:", null, 100, usedPercent, freePercent, usedPercent, freePercent)])));
 
@@ -179,7 +204,7 @@ public class DevicePageTests
     {
         // 可用 40%（百分比沒達門檻），但可用 4 GB ≤ GB 門檻 5 → any 模式視為達告警
         var settings = new AppSettings { Thresholds = new ThresholdSettings { DiskFreeGB = 5, DiskRecoveryFreeGB = 6 } };
-        var page = new DiskViewModel(new TrendHistory(), settings);
+        var page = new DiskViewModel(settings);
 
         page.Refresh(Data(new DiskResult(MonitorStatus.OK, [new DiskItem(MonitorStatus.OK, "C:", null, 10, 6, 4, 60, 40)])));
 
@@ -190,7 +215,7 @@ public class DevicePageTests
     public void DiskBarStaysRedWhileAlertIsActive()
     {
         // 可用 11%：介於門檻 10% 與恢復值 12% 之間（遲滯區間），本次未達條件，但告警仍在進行中
-        var page = new DiskViewModel(new TrendHistory(), new AppSettings());
+        var page = new DiskViewModel(new AppSettings());
         var alerts = new AlertView(true, [new ActiveAlert("Disk C:", AlertState.Cooldown, "11%", "free <= 10%", DateTimeOffset.Now)], []);
         DiskItem item = new(MonitorStatus.OK, "C:", null, 100, 89, 11, 89, 11);
 
@@ -208,8 +233,8 @@ public class DevicePageTests
     public void DiskBarHasGbMarkerOnlyWhenGbThresholdIsSet()
     {
         DiskItem item = new(MonitorStatus.OK, "C:", null, 200, 100, 100, 50, 50);
-        var withoutGb = new DiskViewModel(new TrendHistory(), new AppSettings());
-        var withGb = new DiskViewModel(new TrendHistory(), new AppSettings { Thresholds = new ThresholdSettings { DiskFreeGB = 20, DiskRecoveryFreeGB = 30 } });
+        var withoutGb = new DiskViewModel(new AppSettings());
+        var withGb = new DiskViewModel(new AppSettings { Thresholds = new ThresholdSettings { DiskFreeGB = 20, DiskRecoveryFreeGB = 30 } });
 
         withoutGb.Refresh(Data(new DiskResult(MonitorStatus.OK, [item])));
         withGb.Refresh(Data(new DiskResult(MonitorStatus.OK, [item, new DiskItem(MonitorStatus.Error, "D:", null, null, null, null, null, null)])));
@@ -223,7 +248,7 @@ public class DevicePageTests
     public void DiskBarCustomThresholdMovesMarker()
     {
         var settings = new AppSettings { Thresholds = new ThresholdSettings { DiskFreePercent = 20, DiskRecoveryFreePercent = 25 } };
-        var page = new DiskViewModel(new TrendHistory(), settings);
+        var page = new DiskViewModel(settings);
 
         page.Refresh(Data(new DiskResult(MonitorStatus.OK, [new DiskItem(MonitorStatus.OK, "C:", null, 100, 50, 50, 50, 50)])));
 

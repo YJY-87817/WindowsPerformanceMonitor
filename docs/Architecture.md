@@ -117,12 +117,12 @@ builder.Services
 | `IProcessSource`、`SystemProcessSource`、`ProcessMonitor` | Infrastructure | 程序 RAM Top N |
 | `ThermalZoneMonitor` | Infrastructure | ACPI 熱區溫度（PDH 萬用字元計數器，優先高精度） |
 
-| `MainViewModel`、`OverviewViewModel`、`StatusViewModel`、`StartupStatus` | Presentation | 主視窗（導覽、監控狀態、開始／停止、醒目提示）、總覽、狀態與錯誤頁 |
+| `MainViewModel`、`DashboardViewModel`、`StatusViewModel`、`StartupStatus` | Presentation | 主視窗（圖示導覽、時間範圍、即時狀態、開始／停止、醒目提示）、儀表板（量表、圖、磁碟、程序、告警事件）、告警與記錄頁 |
 | `UiText`、`ModuleSummary` | Presentation | 畫面文字（繁體中文）與各模組摘要 |
-| `TrendHistory` | Presentation | 訂閱每次取樣，保留最近 5 分鐘趨勢數值（執行緒安全） |
-| `TrendChartBuilder`、`TrendChart` | Presentation | 計算正規化座標、斷開線段、自動縱軸（純函式）；WPF 只負責繪製 |
-| `TrendViewModel`、`DiskViewModel`、`NetworkViewModel`、`TemperatureViewModel`、`ProcessViewModel` | Presentation | 即時趨勢與各分頁（表格列已格式化） |
-| `TrendChartControl` | App | WPF 原生折線圖（`OnRender` 依正規化座標繪製） |
+| `TrendHistory`、`TrendRange` | Presentation | 訂閱每次取樣，保留最近 1 小時趨勢數值（執行緒安全）；時間範圍選項 5 分／15 分／1 小時 |
+| `TrendChartBuilder`、`TrendChart`、`SeriesStats` | Presentation | 依時間範圍計算正規化座標、斷開線段、自動縱軸、各線統計（最低／平均／P95／最高、完整度）（純函式）；WPF 只負責繪製 |
+| `PerformanceViewModel`（內含 `DiskViewModel`、`NetworkViewModel`、`TemperatureViewModel`）、`ProcessViewModel` | Presentation | 效能明細（小圖、統計摘要、裝置表）與程序頁（表格列已格式化） |
+| `TrendChartControl`、`GaugeControl`、`BarGaugeControl`、`ResponsiveUniformGrid` | App | WPF 原生折線圖、弧形量表、橫條（`OnRender` 繪製）；依寬度自動排欄的面板網格 |
 | `SettingsViewModel`、`SettingField`、`ISettingsService`、`IApplicationRestart` | Presentation | 設定頁：全部欄位、轉換、驗證、儲存並重新啟動 |
 | `SettingsFileService`、`ApplicationRestart` | App | 設定頁的存檔（`SettingsFileWriter`、目錄檢查）與重新啟動（停止監控 → 啟動新程式 → 結束） |
 

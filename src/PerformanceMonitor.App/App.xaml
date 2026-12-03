@@ -5,38 +5,64 @@
              xmlns:controls="clr-namespace:PerformanceMonitor.App.Controls"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
-        <!-- 深色主題（2026-11-23 起；取代原淺色）：顏色集中定義，內建控制項的樣式在檔案末段。 -->
-        <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#1B1D21" />
-        <SolidColorBrush x:Key="SurfaceBrush" Color="#24272C" />
-        <SolidColorBrush x:Key="NavigationBrush" Color="#202227" />
-        <SolidColorBrush x:Key="BorderBrush" Color="#3A3F47" />
-        <SolidColorBrush x:Key="TextBrush" Color="#E6E8EB" />
-        <SolidColorBrush x:Key="SecondaryTextBrush" Color="#A0A7B2" />
-        <SolidColorBrush x:Key="OkBrush" Color="#4BC25F" />
-        <SolidColorBrush x:Key="PendingBrush" Color="#E0A82E" />
-        <SolidColorBrush x:Key="InactiveBrush" Color="#A0A7B2" />
-        <SolidColorBrush x:Key="ErrorBrush" Color="#FF7B72" />
-        <SolidColorBrush x:Key="BannerBrush" Color="#35191A" />
-        <SolidColorBrush x:Key="HoverBrush" Color="#2D3138" />
-        <SolidColorBrush x:Key="SelectionBrush" Color="#1B3252" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#6CB2FF" />
-        <SolidColorBrush x:Key="InputBrush" Color="#1F2125" />
+        <!--
+          專業版深色主題（Phase 7，2026-12-03 起；高密度監控儀表板）：顏色集中定義，內建控制項的樣式在檔案末段。
+          文字對背景（SurfaceBrush #171A20、WindowBackgroundBrush #0F1115）對比度皆 ≥ 4.5:1。
+        -->
+        <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#0F1115" />
+        <SolidColorBrush x:Key="HeaderBrush" Color="#13161B" />
+        <SolidColorBrush x:Key="NavigationBrush" Color="#13161B" />
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#171A20" />
+        <SolidColorBrush x:Key="BorderBrush" Color="#262A33" />
+        <SolidColorBrush x:Key="DividerBrush" Color="#22262E" />
+        <SolidColorBrush x:Key="ScrollThumbBrush" Color="#363C48" />
+        <SolidColorBrush x:Key="TextBrush" Color="#E6E8EC" />
+        <SolidColorBrush x:Key="PanelTitleBrush" Color="#C9CED6" />
+        <SolidColorBrush x:Key="SecondaryTextBrush" Color="#9BA3AF" />
+        <SolidColorBrush x:Key="OkBrush" Color="#3FB950" />
+        <SolidColorBrush x:Key="PendingBrush" Color="#F5A524" />
+        <SolidColorBrush x:Key="InactiveBrush" Color="#9BA3AF" />
+        <SolidColorBrush x:Key="ErrorBrush" Color="#FF6B6B" />
+        <SolidColorBrush x:Key="BannerBrush" Color="#3A1D20" />
+        <SolidColorBrush x:Key="HoverBrush" Color="#1E222A" />
+        <SolidColorBrush x:Key="SelectionBrush" Color="#2A3A55" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#4C9AFF" />
+        <SolidColorBrush x:Key="InputBrush" Color="#12151A" />
+        <SolidColorBrush x:Key="GaugeTrackBrush" Color="#262A33" />
+
+        <!-- 介面字型；數值用等寬字型（Windows 11 內建 Cascadia Mono，Windows 10 退回 Consolas），更新時數字不左右跳動 -->
+        <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, Microsoft JhengHei UI</FontFamily>
+        <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
+        <!-- 圖示：Windows 11 為 Segoe Fluent Icons，Windows 10 退回 Segoe MDL2 Assets（字碼相同） -->
+        <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
         <conv:StatusKindToBrushConverter x:Key="StatusBrush" />
         <conv:SeriesColorConverter x:Key="SeriesColor" />
+        <conv:PageIconConverter x:Key="PageIcon" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <conv:NullToVisibilityConverter x:Key="NullToVisibility" />
+        <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
 
+        <!-- 鍵盤焦點框（其他樣式以 StaticResource 參照，必須先定義） -->
+        <Style x:Key="FocusRect">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle Margin="2" Stroke="{StaticResource AccentBrush}" StrokeThickness="1" StrokeDashArray="2 2" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         </Style>
         <Style x:Key="PageTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontSize" Value="18" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,0,0,12" />
         </Style>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,16,0,6" />
         </Style>
@@ -44,39 +70,120 @@
             <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <Style x:Key="Mono" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="4" />
             <Setter Property="Padding" Value="12" />
             <Setter Property="Margin" Value="0,0,12,12" />
         </Style>
-        <!-- 趨勢圖卡片（即時趨勢頁與各裝置頁共用）：標題、圖、圖例（含最新數值） -->
-        <DataTemplate x:Key="TrendChartCard">
-            <Border Style="{StaticResource Card}" Width="440">
+
+        <!--
+          面板：32 px 標題列（左：Header，右：Tag 補充說明）＋內容。儀表板與效能明細的每個區塊都用這個樣式。
+        -->
+        <Style x:Key="Panel" TargetType="HeaderedContentControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+            <Setter Property="Padding" Value="12,8,12,10" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="HeaderedContentControl">
+                        <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Top" Height="32" Padding="12,0" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding Tag}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" />
+                                        <ContentPresenter ContentSource="Header" VerticalAlignment="Center" TextBlock.FontSize="12"
+                                                          TextBlock.FontWeight="SemiBold" TextBlock.Foreground="{StaticResource PanelTitleBrush}" />
+                                    </DockPanel>
+                                </Border>
+                                <ContentPresenter Margin="{TemplateBinding Padding}" />
+                            </DockPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 趨勢圖面板（儀表板與效能明細共用）：標題、圖、圖例（含目前／平均／最高） -->
+        <DataTemplate x:Key="TrendChartPanel">
+            <HeaderedContentControl Style="{StaticResource Panel}" Header="{Binding Title}" Tag="{Binding Unit}">
                 <StackPanel>
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" />
-                    <controls:TrendChartControl Chart="{Binding}" Height="170" Margin="0,6,0,4" AutomationProperties.Name="{Binding Title}" />
-                    <ItemsControl ItemsSource="{Binding Series}" Focusable="False">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
+                    <controls:TrendChartControl Chart="{Binding}" Height="130" AutomationProperties.Name="{Binding Title}" />
+                    <ItemsControl ItemsSource="{Binding Series}" Focusable="False" Margin="0,6,0,0">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
-                                    <Rectangle Width="12" Height="3" Fill="{Binding ColorIndex, Converter={StaticResource SeriesColor}}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Name}" Margin="4,0,4,0" />
-                                    <TextBlock Text="{Binding CurrentText}" FontWeight="SemiBold" />
+                                <StackPanel Orientation="Horizontal" Margin="0,1">
+                                    <Rectangle Width="10" Height="2" Fill="{Binding ColorIndex, Converter={StaticResource SeriesColor}}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Name}" Margin="6,0,8,0" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding SummaryText}" Style="{StaticResource Mono}" FontSize="11" />
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
-            </Border>
+            </HeaderedContentControl>
         </DataTemplate>
+
+        <!-- 導覽列（左側 56 px 圖示）：選取時底色與白色圖示；滑鼠停留顯示頁名 -->
+        <Style x:Key="RailItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRect}" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="ToolTip" Value="{Binding Title}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Width="40" Height="40" CornerRadius="6" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SelectionBrush}" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 分段按鈕（時間範圍）：ListBox 的項目，選取者為藍底 -->
+        <Style x:Key="SegmentItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{StaticResource PanelTitleBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRect}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Height="28" Padding="10,0" Background="Transparent">
+                            <ContentPresenter VerticalAlignment="Center" TextBlock.FontSize="12" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SelectionBrush}" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- 唯讀表格：可用鍵盤移動、可調整欄寬 -->
         <Style TargetType="DataGrid">
@@ -144,15 +251,6 @@
         </Style>
 
         <!-- ===== 內建控制項的深色樣式（預設範本會寫死淺色，所以需要自訂） ===== -->
-        <Style x:Key="FocusRect">
-            <Setter Property="Control.Template">
-                <Setter.Value>
-                    <ControlTemplate>
-                        <Rectangle Margin="2" Stroke="{StaticResource AccentBrush}" StrokeThickness="1" StrokeDashArray="2 2" />
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
         <Style TargetType="Button">
             <Setter Property="Padding" Value="14,4" />
@@ -414,7 +512,7 @@
                                     <Thumb Margin="2,0">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="Bd" Background="{StaticResource BorderBrush}" CornerRadius="4" />
+                                                <Border x:Name="Bd" Background="{StaticResource ScrollThumbBrush}" CornerRadius="4" />
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
                                                         <Setter TargetName="Bd" Property="Background" Value="{StaticResource InactiveBrush}" />
@@ -450,7 +548,7 @@
                                             <Thumb Margin="0,2">
                                                 <Thumb.Template>
                                                     <ControlTemplate TargetType="Thumb">
-                                                        <Border Background="{StaticResource BorderBrush}" CornerRadius="4" />
+                                                        <Border Background="{StaticResource ScrollThumbBrush}" CornerRadius="4" />
                                                     </ControlTemplate>
                                                 </Thumb.Template>
                                             </Thumb>

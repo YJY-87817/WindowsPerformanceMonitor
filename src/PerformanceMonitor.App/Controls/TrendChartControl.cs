@@ -11,7 +11,8 @@ namespace PerformanceMonitor.App.Controls;
 /// <summary>
 /// WPF 原生折線圖（Phase 3 確認不使用第三方圖表套件）：依 <see cref="TrendChart"/> 的正規化座標繪製格線與各線段；
 /// 圖例與標題由 XAML 呈現。資料計算在 Presentation 的 <see cref="TrendChartBuilder"/>。
-/// 6a：每分鐘時間刻度、告警門檻線、滑鼠停留顯示數值；<see cref="Compact"/> 模式只畫線（總覽迷你走勢用）。
+/// 6a：時間刻度、告警門檻線、滑鼠停留顯示數值；<see cref="Compact"/> 模式只畫線。
+/// Phase 7：橫軸依圖的時間範圍（5 分／15 分／1 小時）分 5 格；刻度數字用等寬字型；格線改為實線細線。
 /// </summary>
 public sealed class TrendChartControl : FrameworkElement
 {
@@ -24,7 +25,7 @@ public sealed class TrendChartControl : FrameworkElement
     public static readonly DependencyProperty CompactProperty = DependencyProperty.Register(
         nameof(Compact), typeof(bool), typeof(TrendChartControl), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private const double AxisWidth = 56;
+    private const double AxisWidth = 40;
     private const double BottomMargin = 18;
     private const double CompactMargin = 2;
 
@@ -105,8 +106,9 @@ public sealed class TrendChartControl : FrameworkElement
     protected override void OnRender(DrawingContext drawingContext)
     {
         ArgumentNullException.ThrowIfNull(drawingContext);
-        Brush grid = (Brush)FindResource("BorderBrush");
+        Brush grid = (Brush)FindResource("DividerBrush");
         Brush text = (Brush)FindResource("SecondaryTextBrush");
+        var mono = new Typeface((FontFamily)FindResource("MonoFont"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         Rect plot = PlotRect();
         if (Compact)
@@ -116,7 +118,8 @@ public sealed class TrendChartControl : FrameworkElement
         }
         else
         {
-            drawingContext.DrawRectangle((Brush)FindResource("SurfaceBrush"), new Pen(grid, 1), plot);
+            // 透明底（面板底色透出），只畫底線；停留偵測需要可命中的背景。
+            drawingContext.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         }
 
         TrendChart? chart = Chart;
@@ -127,7 +130,7 @@ public sealed class TrendChartControl : FrameworkElement
 
         if (!Compact)
         {
-            DrawAxes(drawingContext, chart, plot, grid, text, dpi);
+            DrawAxes(drawingContext, chart, plot, grid, text, mono, dpi);
         }
 
         if (!chart.HasData)
@@ -149,7 +152,7 @@ public sealed class TrendChartControl : FrameworkElement
 
         foreach (ChartSeries series in chart.Series)
         {
-            var pen = new Pen(SeriesBrush.For(series.ColorIndex), Compact ? 1.4 : 1.6) { LineJoin = PenLineJoin.Round };
+            var pen = new Pen(SeriesBrush.For(series.ColorIndex), Compact ? 1.4 : 1.8) { LineJoin = PenLineJoin.Round };
             pen.Freeze();
             foreach (IReadOnlyList<ChartPoint> segment in series.Segments)
             {
@@ -214,35 +217,32 @@ public sealed class TrendChartControl : FrameworkElement
         InvalidateVisual();
     }
 
-    private static void DrawAxes(DrawingContext dc, TrendChart chart, Rect plot, Brush grid, Brush text, double dpi)
+    private static void DrawAxes(DrawingContext dc, TrendChart chart, Rect plot, Brush grid, Brush text, Typeface mono, double dpi)
     {
         // 水平格線與縱軸刻度（0、1/4、1/2、3/4、最大值）
-        var gridPen = new Pen(grid, 0.5) { DashStyle = DashStyles.Dot };
+        var gridPen = new Pen(grid, 1);
+        gridPen.Freeze();
         for (int i = 0; i <= 4; i++)
         {
-            double y = plot.Bottom - (plot.Height * i / 4);
-            if (i is > 0 and < 4)
+            double y = Math.Round(plot.Bottom - (plot.Height * i / 4)) + 0.5;
+            if (i < 4)
             {
                 dc.DrawLine(gridPen, new Point(plot.Left, y), new Point(plot.Right, y));
             }
 
             string label = (chart.YMax * i / 4).ToString("0.##", CultureInfo.InvariantCulture);
-            var formatted = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, text, dpi);
+            var formatted = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono, 10, text, dpi);
             dc.DrawText(formatted, new Point(plot.Left - formatted.Width - 6, y - (formatted.Height / 2)));
         }
 
-        // 每分鐘一條垂直格線與時間刻度（−5 分 … −1 分、最新）
-        int minutes = (int)TrendHistory.Window.TotalMinutes;
-        for (int i = 0; i <= minutes; i++)
+        // 時間刻度：依圖的時間範圍分 5 格（5 分為每分鐘、15 分為每 3 分、1 小時為每 12 分），右端為最新
+        const int Ticks = 5;
+        double minutes = chart.Window.TotalMinutes;
+        for (int i = 0; i <= Ticks; i++)
         {
-            double x = plot.Left + (plot.Width * i / minutes);
-            if (i > 0 && i < minutes)
-            {
-                dc.DrawLine(gridPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
-            }
-
-            string label = i == minutes ? "最新" : $"−{minutes - i} 分";
-            DrawTimeLabel(dc, label, x, plot, text, dpi, i == minutes ? LabelAlign.Right : i == 0 ? LabelAlign.Left : LabelAlign.Center);
+            double x = plot.Left + (plot.Width * i / Ticks);
+            string label = i == Ticks ? "最新" : $"−{(minutes * (Ticks - i) / Ticks).ToString("0.#", CultureInfo.InvariantCulture)} 分";
+            DrawTimeLabel(dc, label, x, plot, text, mono, dpi, i == Ticks ? LabelAlign.Right : i == 0 ? LabelAlign.Left : LabelAlign.Center);
         }
     }
 
@@ -298,9 +298,9 @@ public sealed class TrendChartControl : FrameworkElement
         Right,
     }
 
-    private static void DrawTimeLabel(DrawingContext dc, string label, double x, Rect plot, Brush brush, double dpi, LabelAlign align)
+    private static void DrawTimeLabel(DrawingContext dc, string label, double x, Rect plot, Brush brush, Typeface typeface, double dpi, LabelAlign align)
     {
-        var formatted = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, brush, dpi);
+        var formatted = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 10, brush, dpi);
         double left = align switch
         {
             LabelAlign.Right => x - formatted.Width,
@@ -311,12 +311,12 @@ public sealed class TrendChartControl : FrameworkElement
     }
 }
 
-/// <summary>線的顏色（深色背景上容易辨識、色盲較易分辨的組合）。</summary>
+/// <summary>線的顏色（深色背景上容易辨識、色盲較易分辨的組合；紅色保留給告警，不用於線）。</summary>
 public static class SeriesBrush
 {
     private static readonly Brush[] Palette =
     [
-        Frozen("#58A6FF"), Frozen("#FF7B8A"), Frozen("#56D364"), Frozen("#F0B341"), Frozen("#BC8CFF"), Frozen("#39C5CF"),
+        Frozen("#4C9AFF"), Frozen("#B48CFF"), Frozen("#F5A524"), Frozen("#3FB950"), Frozen("#39C5CF"), Frozen("#F778BA"),
     ];
 
     /// <summary>依編號取色（循環使用）。</summary>

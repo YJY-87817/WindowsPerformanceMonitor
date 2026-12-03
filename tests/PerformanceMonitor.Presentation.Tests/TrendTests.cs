@@ -133,17 +133,17 @@ public class TrendTests
     }
 
     [Fact]
-    public void HistoryKeepsOnlyFiveMinutes()
+    public void HistoryKeepsOnlyOneHour()
     {
         var history = new TrendHistory();
-        for (int i = 0; i <= 200; i++)
+        for (int i = 0; i <= 2000; i++)
         {
             history.Add(At(i * 2, new CpuResult(MonitorStatus.OK, i)));
         }
 
         IReadOnlyList<TrendSample> samples = history.Samples;
-        Assert.Equal(151, samples.Count); // 300 秒 ÷ 2 秒 + 1
-        Assert.Equal(TimeSpan.FromMinutes(5), samples[^1].Time - samples[0].Time);
+        Assert.Equal(1801, samples.Count); // 3600 秒 ÷ 2 秒 + 1
+        Assert.Equal(TrendHistory.Retention, samples[^1].Time - samples[0].Time);
     }
 
     [Fact]
@@ -283,24 +283,24 @@ public class TrendTests
 
         Assert.Equal(
             [(90d, "CPU 告警 90%"), (80d, "記憶體告警 80%")],
-            TrendViewModel.ThresholdLines(new AppSettings { Thresholds = thresholds }));
+            DashboardViewModel.ThresholdLines(new AppSettings { Thresholds = thresholds }));
         Assert.Equal(
             [(90d, "CPU／記憶體告警 90%")],
-            TrendViewModel.ThresholdLines(new AppSettings { Thresholds = thresholds with { RamPercent = 90 } }));
-        Assert.Empty(TrendViewModel.ThresholdLines(new AppSettings { Alert = new AlertSettings { Enabled = false } }));
+            DashboardViewModel.ThresholdLines(new AppSettings { Thresholds = thresholds with { RamPercent = 90 } }));
+        Assert.Empty(DashboardViewModel.ThresholdLines(new AppSettings { Alert = new AlertSettings { Enabled = false } }));
     }
 
     [Fact]
-    public void TrendPageCpuChartHasThresholdLines()
+    public void DashboardUsageChartHasThresholdLines()
     {
         var history = new TrendHistory();
         history.Add(At(0, new CpuResult(MonitorStatus.OK, 10)));
-        var page = new TrendViewModel(history, new AppSettings());
+        var page = new DashboardViewModel(history, new AppSettings());
 
         page.Refresh(new RefreshData(null, new Core.Models.Alerts.AlertView(true, [], [])));
 
-        Assert.Single(page.Charts[0].ReferenceLines); // CPU 與記憶體預設門檻同為 90
-        Assert.Empty(page.Charts[1].ReferenceLines);
+        Assert.Single(page.UsageChart!.ReferenceLines); // CPU 與記憶體預設門檻同為 90
+        Assert.Empty(page.NetworkChart!.ReferenceLines);
     }
 
     [Fact]
@@ -373,73 +373,63 @@ public class TrendTests
     }
 
     [Fact]
-    public void OverviewSparkMapsModulesToTrendGroups()
+    public void WindowLimitsSamplesAndAxis()
     {
-        var history = new TrendHistory();
-        history.Add(At(
-            0,
-            new CpuResult(MonitorStatus.OK, 25),
-            new MemoryResult(MonitorStatus.OK, 8, 16, 8, 50),
-            new NetworkResult(MonitorStatus.OK, [new NetworkAdapterItem(MonitorStatus.OK, "E", null, null, true, 1, 1, 10, 2)], 10, 2)));
-        IReadOnlyList<TrendSample> samples = history.Samples;
+        // 15 分鐘的資料；選 5 分鐘只畫最後 5 分鐘，選 15 分鐘全部畫
+        TrendSample[] samples = [.. Enumerable.Range(0, 451).Select(i => Cpu(i * 2, i < 300 ? 90 : 10))];
 
-        TrendChart cpu = Assert.IsType<TrendChart>(OverviewViewModel.Spark(ModuleNames.Cpu, samples, Interval));
-        TrendChart memory = Assert.IsType<TrendChart>(OverviewViewModel.Spark(ModuleNames.Memory, samples, Interval));
-        TrendChart network = Assert.IsType<TrendChart>(OverviewViewModel.Spark(ModuleNames.Network, samples, Interval));
+        TrendChart five = TrendChartBuilder.Build("CPU", "%", samples, TrendGroup.CpuMemory, Interval, null, 1, "無");
+        TrendChart fifteen = TrendChartBuilder.Build("CPU", "%", samples, TrendGroup.CpuMemory, Interval, null, 1, "無", window: TimeSpan.FromMinutes(15));
 
-        Assert.Equal("CPU", Assert.Single(cpu.Series).Name);
-        Assert.Equal("記憶體", Assert.Single(memory.Series).Name);
-        Assert.Equal(["上傳", "下載"], network.Series.Select(x => x.Name));
-        Assert.Null(OverviewViewModel.Spark(ModuleNames.Disk, samples, Interval));
-        Assert.Null(OverviewViewModel.Spark(ModuleNames.Process, samples, Interval));
-        Assert.Null(OverviewViewModel.Spark(ModuleNames.Gpu, samples, Interval)); // 沒有 GPU 資料
-        Assert.Null(OverviewViewModel.Spark(ModuleNames.Cpu, [], Interval));
+        Assert.Equal(TimeSpan.FromMinutes(5), five.Window);
+        Assert.Equal(151, five.Series[0].Points.Count);
+        Assert.Equal(20, five.YMax); // 只看最後 5 分鐘的 10%
+        Assert.Equal(10, five.Series[0].Stats!.Maximum);
+        Assert.Equal(TimeSpan.FromMinutes(15), fifteen.Window);
+        Assert.Equal(451, fifteen.Series[0].Points.Count);
+        Assert.Equal(0, fifteen.Series[0].Points[0].X, 9);
+        Assert.Equal(100, fifteen.YMax);
     }
 
     [Fact]
-    public void OverviewCardsCarrySpark()
+    public void SeriesStatsUseNearestRankP95()
     {
-        var history = new TrendHistory();
-        history.Add(At(0, new CpuResult(MonitorStatus.OK, 25), new DiskResult(MonitorStatus.OK, [])));
-        var page = new OverviewViewModel(history, new AppSettings());
+        SeriesStats stats = SeriesStats.From([.. Enumerable.Range(1, 20).Select(i => (double)i)], 25)!;
 
-        page.Refresh(new RefreshData(At(0, new CpuResult(MonitorStatus.OK, 25), new DiskResult(MonitorStatus.OK, [])), new Core.Models.Alerts.AlertView(true, [], [])));
-
-        Assert.NotNull(page.Cards.Single(c => c.Title == UiText.ModuleTitle(ModuleNames.Cpu)).Spark);
-        Assert.Null(page.Cards.Single(c => c.Title == UiText.ModuleTitle(ModuleNames.Disk)).Spark);
-    }
-
-    [Theory]
-    [InlineData(MonitorStatus.OK, true)]
-    [InlineData(MonitorStatus.WarmingUp, true)]
-    [InlineData(MonitorStatus.Error, false)]
-    [InlineData(MonitorStatus.Unavailable, false)]
-    [InlineData(MonitorStatus.Disabled, false)]
-    public void OverviewHidesSparkWhenModuleIsNotWorking(MonitorStatus status, bool shown)
-    {
-        // 過去 5 分鐘有 CPU 資料，但本次 CPU 狀態不是正常／暖機時不顯示舊走勢
-        var history = new TrendHistory();
-        history.Add(At(0, new CpuResult(MonitorStatus.OK, 25)));
-        var page = new OverviewViewModel(history, new AppSettings());
-
-        page.Refresh(new RefreshData(At(0, new CpuResult(status, status == MonitorStatus.OK ? 25 : null)), new Core.Models.Alerts.AlertView(true, [], [])));
-
-        Assert.Equal(shown, page.Cards.Single(c => c.Title == UiText.ModuleTitle(ModuleNames.Cpu)).Spark is not null);
-        Assert.Equal(shown, OverviewViewModel.ShowsSpark(status));
+        Assert.Equal(1, stats.Minimum);
+        Assert.Equal(10.5, stats.Average);
+        Assert.Equal(19, stats.P95); // ⌈0.95 × 20⌉ = 第 19 個
+        Assert.Equal(20, stats.Maximum);
+        Assert.Equal(0.8, stats.Coverage, 9);
+        Assert.Null(SeriesStats.From([], 3));
+        Assert.Equal(7, SeriesStats.From([7], 1)!.P95);
     }
 
     [Fact]
-    public void TrendPageBuildsFiveCharts()
+    public void SeriesSummaryShowsCurrentAverageAndPeak()
     {
-        var history = new TrendHistory();
-        history.Add(At(0, new CpuResult(MonitorStatus.OK, 10), ModuleResult.Unavailable(ModuleNames.Gpu, "找不到 nvidia-smi")));
-        var page = new TrendViewModel(history, new AppSettings());
+        TrendChart chart = CpuChart(Cpu(0, 10), Cpu(2, 30), Cpu(4, 20));
 
-        page.Refresh(new RefreshData(null, new Core.Models.Alerts.AlertView(true, [], [])));
+        Assert.Equal("目前 20.0% · 平均 20.0% · 最高 30.0%", chart.Series[0].SummaryText);
+    }
 
-        Assert.Equal(["CPU 與記憶體使用率", "網路下載／上傳合計", "邏輯磁碟忙碌率", "GPU 使用率", "GPU 溫度"], page.Charts.Select(c => c.Title));
-        Assert.True(page.Charts[0].HasData);
-        Assert.Equal("無法使用（沒有 NVIDIA GPU 資料）", page.Charts[3].EmptyText);
-        Assert.Equal("最近 5 分鐘；停止監控或無法取得的時段不畫線。", page.RangeText);
+    [Fact]
+    public void HoverToleranceScalesWithWindow()
+    {
+        TrendSample[] samples = [Cpu(0, 10), Cpu(2, 20)];
+
+        TrendChart five = TrendChartBuilder.Build("CPU", "%", samples, TrendGroup.CpuMemory, Interval, 100, 100, "無");
+        TrendChart hour = TrendChartBuilder.Build("CPU", "%", samples, TrendGroup.CpuMemory, Interval, 100, 100, "無", window: TimeSpan.FromHours(1));
+
+        Assert.Equal(3.0 / 300, five.HoverTolerance, 9); // 至少 3 秒
+        Assert.Equal(3.0 / 3600, hour.HoverTolerance, 9);
+    }
+
+    [Fact]
+    public void RangeOptionsFitRetention()
+    {
+        Assert.Equal(["5 分", "15 分", "1 小時"], TrendRange.Options.Select(r => r.Label));
+        Assert.All(TrendRange.Options, r => Assert.True(r.Window <= TrendHistory.Retention));
+        Assert.Equal(TrendHistory.DefaultWindow, TrendRange.Options[0].Window);
     }
 }
