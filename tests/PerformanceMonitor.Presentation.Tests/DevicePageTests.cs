@@ -187,6 +187,39 @@ public class DevicePageTests
     }
 
     [Fact]
+    public void DiskBarStaysRedWhileAlertIsActive()
+    {
+        // 可用 11%：介於門檻 10% 與恢復值 12% 之間（遲滯區間），本次未達條件，但告警仍在進行中
+        var page = new DiskViewModel(new TrendHistory(), new AppSettings());
+        var alerts = new AlertView(true, [new ActiveAlert("Disk C:", AlertState.Cooldown, "11%", "free <= 10%", DateTimeOffset.Now)], []);
+        DiskItem item = new(MonitorStatus.OK, "C:", null, 100, 89, 11, 89, 11);
+
+        page.Refresh(new RefreshData(Samples.Snapshot(new DiskResult(MonitorStatus.OK, [item])), alerts));
+        Assert.True(Assert.Single(page.Capacity).OverThreshold);
+
+        page.Refresh(Data(new DiskResult(MonitorStatus.OK, [item])));
+        Assert.False(Assert.Single(page.Capacity).OverThreshold);
+
+        page.Refresh(new RefreshData(Samples.Snapshot(new DiskResult(MonitorStatus.OK, [item])), alerts with { Enabled = false }));
+        Assert.False(Assert.Single(page.Capacity).OverThreshold);
+    }
+
+    [Fact]
+    public void DiskBarHasGbMarkerOnlyWhenGbThresholdIsSet()
+    {
+        DiskItem item = new(MonitorStatus.OK, "C:", null, 200, 100, 100, 50, 50);
+        var withoutGb = new DiskViewModel(new TrendHistory(), new AppSettings());
+        var withGb = new DiskViewModel(new TrendHistory(), new AppSettings { Thresholds = new ThresholdSettings { DiskFreeGB = 20, DiskRecoveryFreeGB = 30 } });
+
+        withoutGb.Refresh(Data(new DiskResult(MonitorStatus.OK, [item])));
+        withGb.Refresh(Data(new DiskResult(MonitorStatus.OK, [item, new DiskItem(MonitorStatus.Error, "D:", null, null, null, null, null, null)])));
+
+        Assert.Null(Assert.Single(withoutGb.Capacity).GbMarkerRatio);
+        Assert.Equal(0.9, withGb.Capacity[0].GbMarkerRatio!.Value, 9); // 可用 20 GB / 總量 200 GB → 已使用 90%
+        Assert.Null(withGb.Capacity[1].GbMarkerRatio);
+    }
+
+    [Fact]
     public void DiskBarCustomThresholdMovesMarker()
     {
         var settings = new AppSettings { Thresholds = new ThresholdSettings { DiskFreePercent = 20, DiskRecoveryFreePercent = 25 } };

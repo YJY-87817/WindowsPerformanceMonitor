@@ -1,4 +1,5 @@
 using System.Globalization;
+using PerformanceMonitor.Core.Enums;
 using PerformanceMonitor.Core.Models;
 using PerformanceMonitor.Core.Models.Results;
 using PerformanceMonitor.Core.Settings;
@@ -76,6 +77,12 @@ public sealed class OverviewViewModel(TrendHistory history, AppSettings settings
         return chart is { HasData: true } ? chart : null;
     }
 
+    /// <summary>
+    /// 模組目前狀態是否顯示迷你走勢：錯誤、無法使用或停用時不顯示過去的走勢，避免誤以為仍有資料；
+    /// 正常與暖機中顯示。
+    /// </summary>
+    public static bool ShowsSpark(MonitorStatus status) => status is MonitorStatus.OK or MonitorStatus.WarmingUp;
+
     private static TrendChart Build(
         string unit, IReadOnlyList<TrendSample> samples, TrendGroup group, TimeSpan interval, double? fixedMax, double minimumMax, Func<string, bool>? filter = null) =>
         TrendChartBuilder.Build(string.Empty, unit, samples, group, interval, fixedMax, minimumMax, string.Empty, null, filter);
@@ -92,7 +99,7 @@ public sealed class OverviewViewModel(TrendHistory history, AppSettings settings
             Cards = [.. snapshot.Results.Select(r => new ModuleCard(
                 UiText.ModuleTitle(r.Module), UiText.Status(r.Status), UiText.Kind(r.Status), ModuleSummary.For(r), r.ErrorMessage)
             {
-                Spark = Spark(r.Module, samples, interval),
+                Spark = ShowsSpark(r.Status) ? Spark(r.Module, samples, interval) : null,
             })];
             SampleText = string.Create(
                 CultureInfo.InvariantCulture,

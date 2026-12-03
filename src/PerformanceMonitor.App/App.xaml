@@ -376,11 +376,19 @@
             </Setter>
         </Style>
         <Style TargetType="Calendar">
+            <!-- 月曆標題列的上一頁／下一頁鈕同樣不套用全域 Button 樣式 -->
+            <Style.Resources>
+                <Style TargetType="Button" />
+            </Style.Resources>
             <Setter Property="Background" Value="#FFFFFF" />
             <Setter Property="Foreground" Value="#1F2329" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
         </Style>
         <Style TargetType="DatePicker">
+            <!-- 下拉鈕不套用全域 Button 樣式（MinWidth 72、Padding、Margin 會把小月曆鈕撐寬），改回內建樣式 -->
+            <Style.Resources>
+                <Style TargetType="Button" />
+            </Style.Resources>
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="Background" Value="{StaticResource InputBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />

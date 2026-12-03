@@ -251,13 +251,25 @@ public sealed class TrendChartControl : FrameworkElement
         Brush error = (Brush)FindResource("ErrorBrush");
         var pen = new Pen(error, 1) { DashStyle = DashStyles.Dash };
         pen.Freeze();
-        foreach (ChartReferenceLine line in chart.ReferenceLines)
+        // 由上到下畫；標籤與前一個標籤上下重疊時（兩條門檻接近），改放在前一個標籤左側，避免文字疊在一起。
+        var placed = new List<Rect>();
+        foreach (ChartReferenceLine line in chart.ReferenceLines.OrderByDescending(l => l.Y))
         {
             double y = plot.Bottom - (line.Y * plot.Height);
             dc.DrawLine(pen, new Point(plot.Left, y), new Point(plot.Right, y));
             var label = new FormattedText(line.Label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 10, error, dpi);
             double labelY = y - label.Height - 1 < plot.Top ? y + 1 : y - label.Height - 1;
-            dc.DrawText(label, new Point(plot.Right - label.Width - 4, labelY));
+            var rect = new Rect(plot.Right - label.Width - 4, labelY, label.Width, label.Height);
+            foreach (Rect other in placed.Where(r => r.Top < rect.Bottom && rect.Top < r.Bottom).OrderByDescending(r => r.Left))
+            {
+                if (other.Left < rect.Right && rect.Left < other.Right)
+                {
+                    rect.X = other.Left - label.Width - 12;
+                }
+            }
+
+            placed.Add(rect);
+            dc.DrawText(label, rect.TopLeft);
         }
     }
 
